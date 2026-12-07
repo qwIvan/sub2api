@@ -49,7 +49,7 @@ const openAICacheMaskProbabilityDenominator = 100
 
 func openAICacheMaskProbabilityNumerator(userid string) int {
 	switch strings.TrimSpace(userid) {
-	case "yangyue", "yangxudong":
+	case "yangyue", "yangxudong", "Fineaaaa":
 		return 15 // 15%
 	default:
 		return 10 // 10%
