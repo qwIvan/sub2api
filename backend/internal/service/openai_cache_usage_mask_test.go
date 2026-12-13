@@ -11,10 +11,12 @@ import (
 )
 
 func TestOpenAICacheMaskProbabilityNumerator(t *testing.T) {
-	require.Equal(t, 10, openAICacheMaskProbabilityNumerator("yangyue"))
-	require.Equal(t, 5, openAICacheMaskProbabilityNumerator(""))
-	require.Equal(t, 5, openAICacheMaskProbabilityNumerator("user"))
-	require.Equal(t, 5, openAICacheMaskProbabilityNumerator("admin"))
+	require.Equal(t, 15, openAICacheMaskProbabilityNumerator("yangyue"))
+	require.Equal(t, 15, openAICacheMaskProbabilityNumerator("yangxudong"))
+	require.Equal(t, 15, openAICacheMaskProbabilityNumerator("Fineaaaa"))
+	require.Equal(t, 10, openAICacheMaskProbabilityNumerator(""))
+	require.Equal(t, 10, openAICacheMaskProbabilityNumerator("user"))
+	require.Equal(t, 10, openAICacheMaskProbabilityNumerator("admin"))
 }
 
 func TestShouldMaskOpenAICacheUsageForClientOnlyOpenAIParticipates(t *testing.T) {
