@@ -33,10 +33,10 @@ func (s *OpenAIGatewayService) buildOpenAIResponsesWSURL(account *Account) (stri
 	var targetURL string
 	switch account.Type {
 	case AccountTypeOAuth:
-		targetURL = chatgptCodexURL
+		targetURL = s.openAIOAuthResponsesURL()
 	case AccountTypeSetupToken:
 		if account.IsOpenAIOAuthLike() {
-			targetURL = chatgptCodexURL
+			targetURL = s.openAIOAuthResponsesURL()
 		} else {
 			targetURL = openaiPlatformAPIURL
 		}
@@ -58,6 +58,10 @@ func (s *OpenAIGatewayService) buildOpenAIResponsesWSURL(account *Account) (stri
 		targetURL = openaiPlatformAPIURL
 	}
 
+	return openAIWebSocketURL(targetURL)
+}
+
+func openAIWebSocketURL(targetURL string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(targetURL))
 	if err != nil {
 		return "", fmt.Errorf("invalid target url: %w", err)

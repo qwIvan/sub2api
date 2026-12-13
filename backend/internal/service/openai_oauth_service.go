@@ -18,6 +18,7 @@ type OpenAIOAuthService struct {
 	proxyRepo            ProxyRepository
 	oauthClient          OpenAIOAuthClient
 	privacyClientFactory PrivacyClientFactory // 用于调用 chatgpt.com/backend-api（ImpersonateChrome）
+	xyHelperEndpoint     string
 }
 
 // NewOpenAIOAuthService creates a new OpenAI OAuth service
@@ -27,6 +28,13 @@ func NewOpenAIOAuthService(proxyRepo ProxyRepository, oauthClient OpenAIOAuthCli
 		proxyRepo:    proxyRepo,
 		oauthClient:  oauthClient,
 	}
+}
+
+func (s *OpenAIOAuthService) SetXYHelperEndpoint(endpoint string) {
+	if s == nil {
+		return
+	}
+	s.xyHelperEndpoint = endpoint
 }
 
 // SetPrivacyClientFactory 注入 ImpersonateChrome 客户端工厂，
@@ -272,7 +280,14 @@ func (s *OpenAIOAuthService) enrichTokenInfo(ctx context.Context, tokenInfo *Ope
 	// accounts/check 命中的记录不属于个人账号时，必须改用个人订阅端点拿到期时间，
 	// 否则会把 workspace 权益的 expires_at 当成个人订阅到期日展示。
 	forcePersonalSubscriptionLookup := false
-	if info := fetchChatGPTAccountInfo(ctx, s.privacyClientFactory, tokenInfo.AccessToken, proxyURL, orgID); info != nil {
+	if info := fetchChatGPTAccountInfo(
+		ctx,
+		s.privacyClientFactory,
+		tokenInfo.AccessToken,
+		proxyURL,
+		orgID,
+		openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/accounts/check/v4-2023-04-27", chatGPTAccountsCheckURL),
+	); info != nil {
 		// chatgpt_plan_type from the ID token is the canonical personal-plan value.
 		// accounts/check is a multi-account/workspace endpoint; inactive team or
 		// business workspaces can otherwise overwrite Pro/Free with internal
@@ -298,13 +313,26 @@ func (s *OpenAIOAuthService) enrichTokenInfo(ctx context.Context, tokenInfo *Ope
 		}
 	}
 	if forcePersonalSubscriptionLookup || strings.TrimSpace(tokenInfo.SubscriptionExpiresAt) == "" {
-		if expiresAt := fetchChatGPTSubscriptionExpiresAt(ctx, s.privacyClientFactory, tokenInfo.AccessToken, proxyURL, resolveChatGPTSubscriptionAccountID(tokenInfo, orgID)); expiresAt != "" {
+		if expiresAt := fetchChatGPTSubscriptionExpiresAt(
+			ctx,
+			s.privacyClientFactory,
+			tokenInfo.AccessToken,
+			proxyURL,
+			resolveChatGPTSubscriptionAccountID(tokenInfo, orgID),
+			openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/subscriptions", chatGPTSubscriptionsURL),
+		); expiresAt != "" {
 			tokenInfo.SubscriptionExpiresAt = expiresAt
 		}
 	}
 
 	// 尝试设置隐私（关闭训练数据共享），best-effort
-	tokenInfo.PrivacyMode = disableOpenAITraining(ctx, s.privacyClientFactory, tokenInfo.AccessToken, proxyURL)
+	tokenInfo.PrivacyMode = disableOpenAITraining(
+		ctx,
+		s.privacyClientFactory,
+		tokenInfo.AccessToken,
+		proxyURL,
+		openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/settings/account_user_setting", openAISettingsURL),
+	)
 }
 
 func shouldApplyChatGPTAccountInfoPlanType(current, candidate string) bool {

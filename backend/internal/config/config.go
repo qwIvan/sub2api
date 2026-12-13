@@ -113,6 +113,8 @@ type Config struct {
 
 	// Enforce only API-key spending windows in simple mode.
 	SimpleModeKeyRateLimitEnabled bool `mapstructure:"simple_mode_key_rate_limit_enabled" yaml:"simple_mode_key_rate_limit_enabled"`
+
+	XYHelperEndpoint string `mapstructure:"xyhelper_endpoint"`
 }
 
 // SimpleModeConfig controls optional behavior in simple mode.
@@ -1952,6 +1954,9 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if err := viper.BindEnv("server.enable_server_timing", "ENABLE_SERVER_TIMING"); err != nil {
 		return nil, fmt.Errorf("bind ENABLE_SERVER_TIMING: %w", err)
 	}
+	if err := viper.BindEnv("xyhelper_endpoint", "XYHELPER_ENDPOINT"); err != nil {
+		return nil, fmt.Errorf("bind XYHELPER_ENDPOINT: %w", err)
+	}
 
 	// []string 无法被 mapstructure 从环境变量字符串直接反序列化，这里显式解析逗号分隔的主机白名单。
 	if raw, ok := os.LookupEnv("GATEWAY_UPSTREAM_GZIP_REQUEST_HOSTS"); ok {
@@ -2016,6 +2021,7 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if cfg.Server.Mode == "" {
 		cfg.Server.Mode = "debug"
 	}
+	cfg.XYHelperEndpoint = strings.TrimRight(strings.TrimSpace(cfg.XYHelperEndpoint), "/")
 	cfg.Server.FrontendURL = strings.TrimSpace(cfg.Server.FrontendURL)
 	cfg.JWT.Secret = strings.TrimSpace(cfg.JWT.Secret)
 	cfg.LinuxDo.ClientID = strings.TrimSpace(cfg.LinuxDo.ClientID)
@@ -2168,6 +2174,7 @@ func setDefaults() {
 	viper.SetDefault("simple_mode.auto_create_default_groups", true)
 	viper.SetDefault("simple_mode.group_isolation", false)
 	viper.SetDefault("simple_mode_key_rate_limit_enabled", false)
+	viper.SetDefault("xyhelper_endpoint", "https://404.xyhelper.cn")
 
 	// Server
 	viper.SetDefault("server.host", "0.0.0.0")
@@ -2856,6 +2863,15 @@ func setEnvReachableDefaults() {
 func (c *Config) Validate() error {
 	if c.Gateway.MinOutputTokens < 16 {
 		return fmt.Errorf("gateway.min_output_tokens must be at least 16")
+	}
+	if c.XYHelperEndpoint != "" {
+		u, err := url.Parse(c.XYHelperEndpoint)
+		if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("xyhelper_endpoint must be an absolute http(s) base URL")
+		}
+		if u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return fmt.Errorf("xyhelper_endpoint must contain only scheme and host")
+		}
 	}
 	forwardedClientIPHeaders, err := NormalizeForwardedClientIPHeaders(c.Security.ForwardedClientIPHeaders)
 	if err != nil {

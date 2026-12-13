@@ -35,9 +35,14 @@ const (
 // liveObserverStoreRetryInterval 是 var 以便测试缩短 store 报错的重试等待。
 var liveObserverStoreRetryInterval = time.Second
 
+const (
+	defaultChatGPTLiveCallsURL        = "https://chatgpt.com/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
+	defaultChatGPTLiveSidebandBaseURL = "wss://chatgpt.com/backend-api/codex"
+)
+
 var (
-	chatGPTLiveCallsURL        = "https://chatgpt.com/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
-	chatGPTLiveSidebandBaseURL = "wss://chatgpt.com/backend-api/codex"
+	chatGPTLiveCallsURL        = defaultChatGPTLiveCallsURL
+	chatGPTLiveSidebandBaseURL = defaultChatGPTLiveSidebandBaseURL
 )
 
 type liveFrameConn interface {
@@ -286,7 +291,11 @@ func (s *OpenAIGatewayService) createUpstreamLiveCall(
 		return nil, err
 	}
 	reqCtx := WithHTTPUpstreamRedirectsDisabled(WithHTTPUpstreamProfile(ctx, HTTPUpstreamProfileOpenAI))
-	upstreamReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, chatGPTLiveCallsURL, bytes.NewReader(body))
+	targetURL := chatGPTLiveCallsURL
+	if targetURL == defaultChatGPTLiveCallsURL {
+		targetURL = openAIOAuthUpstreamURL(s.cfg, "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas", chatGPTLiveCallsURL)
+	}
+	upstreamReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, targetURL, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +309,7 @@ func (s *OpenAIGatewayService) createUpstreamLiveCall(
 			upstreamReq.Header.Add(key, value)
 		}
 	}
-	upstreamReq.Host = "chatgpt.com"
+	setOpenAIUpstreamHost(upstreamReq)
 	if err := resolveAndSetOpenAIChatGPTAccountHeaders(ctx, s.accountRepo, upstreamReq.Header, account); err != nil {
 		logLiveCreateStageFailure(ctx, account.ID, "account_headers", err)
 		return nil, err
@@ -456,7 +465,14 @@ func (s *OpenAIGatewayService) dialLiveSideband(ctx context.Context, record *Liv
 	if err != nil {
 		return nil, err
 	}
-	target := strings.TrimRight(chatGPTLiveSidebandBaseURL, "/") + "/" + url.PathEscape(record.CallID)
+	sidebandBaseURL := chatGPTLiveSidebandBaseURL
+	if sidebandBaseURL == defaultChatGPTLiveSidebandBaseURL {
+		sidebandBaseURL = openAIOAuthUpstreamURL(s.cfg, "/backend-api/codex", chatGPTLiveSidebandBaseURL)
+	}
+	target, err := openAIWebSocketURL(strings.TrimRight(sidebandBaseURL, "/") + "/" + url.PathEscape(record.CallID))
+	if err != nil {
+		return nil, fmt.Errorf("build live sideband URL: %w", err)
+	}
 	conn, status, _, err := s.getOpenAIWSPassthroughDialer().Dial(ctx, target, headers, resolveAccountProxyURL(account))
 	if err != nil {
 		return nil, fmt.Errorf("dial live sideband (status %d): %w", status, err)

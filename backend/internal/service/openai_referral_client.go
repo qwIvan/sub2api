@@ -8,6 +8,7 @@ type OpenAIReferralCall struct {
 	ProxyURL  string
 	Headers   map[string]string
 	ProgramID string
+	BaseURL   string
 }
 
 // OpenAIReferralClient isolates invitation transport from eligibility policy.

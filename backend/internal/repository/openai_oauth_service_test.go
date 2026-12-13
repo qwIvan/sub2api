@@ -2,10 +2,11 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"strings"
 	"testing"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -20,12 +21,20 @@ type OpenAIOAuthServiceSuite struct {
 	ctx      context.Context
 	srv      *httptest.Server
 	svc      *openaiOAuthService
-	received chan url.Values
+	received chan map[string]string
 }
 
 func (s *OpenAIOAuthServiceSuite) SetupTest() {
 	s.ctx = context.Background()
-	s.received = make(chan url.Values, 1)
+	s.received = make(chan map[string]string, 1)
+}
+
+func decodeJSONBody(r *http.Request) (map[string]string, error) {
+	var body map[string]string
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	return body, nil
 }
 
 func (s *OpenAIOAuthServiceSuite) TearDownTest() {
@@ -48,32 +57,38 @@ func (s *OpenAIOAuthServiceSuite) TestExchangeCode_DefaultRedirectURI() {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if err := r.ParseForm(); err != nil {
-			errCh <- "ParseForm failed"
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			errCh <- "content-type mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("grant_type"); got != "authorization_code" {
+		body, err := decodeJSONBody(r)
+		if err != nil {
+			errCh <- "JSON decode failed"
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if got := body["grant_type"]; got != "authorization_code" {
 			errCh <- "grant_type mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("client_id"); got != openai.ClientID {
+		if got := body["client_id"]; got != openai.ClientID {
 			errCh <- "client_id mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("code"); got != "code" {
+		if got := body["code"]; got != "code" {
 			errCh <- "code mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("redirect_uri"); got != openai.DefaultRedirectURI {
+		if got := body["redirect_uri"]; got != openai.DefaultRedirectURI {
 			errCh <- "redirect_uri mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("code_verifier"); got != "ver" {
+		if got := body["code_verifier"]; got != "ver" {
 			errCh <- "code_verifier mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -105,31 +120,37 @@ func (s *OpenAIOAuthServiceSuite) TestExchangeCode_DefaultRedirectURI() {
 	require.Equal(s.T(), "rt", resp.RefreshToken)
 }
 
-func (s *OpenAIOAuthServiceSuite) TestRefreshToken_FormFields() {
+func (s *OpenAIOAuthServiceSuite) TestRefreshToken_JSONFields() {
 	errCh := make(chan string, 1)
 	s.setupServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			errCh <- "ParseForm failed"
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			errCh <- "content-type mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("grant_type"); got != "refresh_token" {
+		body, err := decodeJSONBody(r)
+		if err != nil {
+			errCh <- "JSON decode failed"
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if got := body["grant_type"]; got != "refresh_token" {
 			errCh <- "grant_type mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("refresh_token"); got != "rt" {
+		if got := body["refresh_token"]; got != "rt" {
 			errCh <- "refresh_token mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("client_id"); got != openai.ClientID {
+		if got := body["client_id"]; got != openai.ClientID {
 			errCh <- "client_id mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if got := r.PostForm.Get("scope"); got != openai.RefreshScopes {
-			errCh <- "scope mismatch"
+		if _, hasScope := body["scope"]; hasScope {
+			errCh <- "unexpected scope field"
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -165,11 +186,12 @@ func (s *OpenAIOAuthServiceSuite) TestRefreshToken_FormFields() {
 func (s *OpenAIOAuthServiceSuite) TestRefreshToken_DefaultsToOpenAIClientID() {
 	var seenClientIDs []string
 	s.setupServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
+		body, err := decodeJSONBody(r)
+		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		clientID := r.PostForm.Get("client_id")
+		clientID := body["client_id"]
 		seenClientIDs = append(seenClientIDs, clientID)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"access_token":"at","refresh_token":"rt","token_type":"bearer","expires_in":3600}`)
@@ -186,11 +208,12 @@ func (s *OpenAIOAuthServiceSuite) TestRefreshToken_UseProvidedClientID() {
 	const customClientID = "custom-client-id"
 	var seenClientIDs []string
 	s.setupServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
+		body, err := decodeJSONBody(r)
+		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		clientID := r.PostForm.Get("client_id")
+		clientID := body["client_id"]
 		seenClientIDs = append(seenClientIDs, clientID)
 		if clientID != customClientID {
 			w.WriteHeader(http.StatusBadRequest)
@@ -267,8 +290,13 @@ func (s *OpenAIOAuthServiceSuite) TestExchangeCode_UsesProvidedRedirectURI() {
 	want := "http://localhost:9999/cb"
 	errCh := make(chan string, 1)
 	s.setupServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		if got := r.PostForm.Get("redirect_uri"); got != want {
+		body, err := decodeJSONBody(r)
+		if err != nil {
+			errCh <- "JSON decode failed"
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if got := body["redirect_uri"]; got != want {
 			errCh <- "redirect_uri mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -290,8 +318,13 @@ func (s *OpenAIOAuthServiceSuite) TestExchangeCode_UseProvidedClientID() {
 	wantClientID := "custom-exchange-client-id"
 	errCh := make(chan string, 1)
 	s.setupServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		if got := r.PostForm.Get("client_id"); got != wantClientID {
+		body, err := decodeJSONBody(r)
+		if err != nil {
+			errCh <- "JSON decode failed"
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if got := body["client_id"]; got != wantClientID {
 			errCh <- "client_id mismatch"
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -311,8 +344,8 @@ func (s *OpenAIOAuthServiceSuite) TestExchangeCode_UseProvidedClientID() {
 
 func (s *OpenAIOAuthServiceSuite) TestTokenURL_CanBeOverriddenWithQuery() {
 	s.setupServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		s.received <- r.PostForm
+		body, _ := decodeJSONBody(r)
+		s.received <- body
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"access_token":"at","token_type":"bearer","expires_in":1}`)
 	}))

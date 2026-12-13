@@ -1272,7 +1272,7 @@ func (s *AccountTestService) buildOpenAIOAuthUpstreamModelsRequest(ctx context.C
 	}
 
 	modelsURL, err := buildCodexModelsManifestURL(
-		chatgptCodexModelsURL,
+		openAIOAuthUpstreamURL(s.cfg, "/backend-api/codex/models", chatgptCodexModelsURL),
 		false,
 		CodexCanonicalClientVersion(),
 	)

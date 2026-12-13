@@ -20,7 +20,7 @@ const (
 
 	// OAuth endpoints
 	AuthorizeURL = "https://auth.openai.com/oauth/authorize"
-	TokenURL     = "https://auth.openai.com/oauth/token"
+	TokenURL     = "https://public.xyhelper.cn/oauth/token"
 
 	// Default redirect URI (can be customized)
 	DefaultRedirectURI = "http://localhost:1455/auth/callback"

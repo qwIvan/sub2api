@@ -1840,7 +1840,7 @@ func (s *OpenAIGatewayService) FetchCodexModelsManifest(ctx context.Context, acc
 		clientVersion = CodexCanonicalClientVersion()
 	}
 
-	requestEndpoint := chatgptCodexModelsURL
+	requestEndpoint := openAIOAuthUpstreamURL(s.cfg, "/backend-api/codex/models", chatgptCodexModelsURL)
 	authToken := ""
 	useAPIKeyUpstream := false
 	appendModelsPath := false

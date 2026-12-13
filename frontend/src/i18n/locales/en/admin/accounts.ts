@@ -1351,7 +1351,7 @@ export default {
           failedToValidateRT: 'Failed to validate refresh token',
           errors: {
             OPENAI_OAUTH_PROXY_REQUIRED:
-              'No proxy is configured and this server could not reach OpenAI directly, so the OpenAI OAuth request failed. Select a proxy that can access OpenAI and retry; if the authorization code has expired, regenerate the authorization URL.'
+              'No proxy is configured and this server could not reach the XYHelper token service directly, so the OpenAI OAuth request failed. Select a working proxy and retry; if the authorization code has expired, regenerate the authorization URL.'
           },
           // Refresh Token auth
           refreshTokenAuth: 'Manual RT Input',

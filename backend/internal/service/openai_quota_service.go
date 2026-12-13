@@ -133,6 +133,7 @@ type OpenAIQuotaResetResult struct {
 // for OpenAI OAuth accounts. It reuses the privacy client factory so all calls
 // flow through the impersonated HTTP client (Cloudflare-friendly TLS fingerprint).
 type OpenAIQuotaService struct {
+	xyHelperEndpoint     string
 	accountRepo          AccountRepository
 	proxyRepo            ProxyRepository
 	tokenProvider        *OpenAITokenProvider
@@ -140,6 +141,13 @@ type OpenAIQuotaService struct {
 	referralClient       OpenAIReferralClient
 	agentIdentityTaskMu  sync.Mutex
 	agentIdentityWS      agentIdentityWSConnectionInvalidator
+}
+
+func (s *OpenAIQuotaService) SetXYHelperEndpoint(endpoint string) {
+	if s == nil {
+		return
+	}
+	s.xyHelperEndpoint = endpoint
 }
 
 // NewOpenAIQuotaService constructs a quota service. token provider is required —
@@ -189,7 +197,7 @@ func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, accountID int64) (*
 			SetContext(callCtx).
 			SetHeaders(quotaHeaders).
 			SetSuccessResult(&payload).
-			Get(chatGPTUsageURL)
+			Get(openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/wham/usage", chatGPTUsageURL))
 		if err != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_REQUEST_FAILED", "upstream request failed: %v", err)
 		}
@@ -322,7 +330,7 @@ func (s *OpenAIQuotaService) queryResetCreditDetails(ctx context.Context, client
 	resp, err := client.R().
 		SetContext(ctx).
 		SetHeaders(quotaHeaders).
-		Get(chatGPTRateLimitCreditsURL)
+		Get(openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/wham/rate-limit-reset-credits", chatGPTRateLimitCreditsURL))
 	if err != nil {
 		slog.Warn("openai_quota_reset_credit_details_failed", "account_id", accountID, "error", err)
 		return nil
@@ -426,7 +434,7 @@ func (s *OpenAIQuotaService) resetCredit(ctx context.Context, accountID int64, c
 			SetHeaders(headers).
 			SetBody(body).
 			SetSuccessResult(&payload).
-			Post(chatGPTRateLimitResetURL)
+			Post(openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/wham/rate-limit-reset-credits/consume", chatGPTRateLimitResetURL))
 		if err != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_RESET_REQUEST_FAILED", "upstream request failed: %v", err)
 		}

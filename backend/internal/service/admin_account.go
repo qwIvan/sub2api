@@ -1994,7 +1994,8 @@ func (s *adminServiceImpl) EnsureOpenAIPrivacy(ctx context.Context, account *Acc
 		}
 	}
 
-	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL)
+	settingsURL := openAIOAuthUpstreamURL(s.cfg, "/backend-api/settings/account_user_setting", openAISettingsURL)
+	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL, settingsURL)
 	if mode == "" {
 		return ""
 	}
@@ -2028,7 +2029,8 @@ func (s *adminServiceImpl) ForceOpenAIPrivacy(ctx context.Context, account *Acco
 		}
 	}
 
-	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL)
+	settingsURL := openAIOAuthUpstreamURL(s.cfg, "/backend-api/settings/account_user_setting", openAISettingsURL)
+	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL, settingsURL)
 	if mode == "" {
 		return ""
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -38,7 +39,7 @@ func (c *openAIReferralClient) QueryEligibility(ctx context.Context, call servic
 	if err != nil {
 		return nil, err
 	}
-	resp, err := r.SetQueryParams(map[string]string{"program_id": call.ProgramID, "entrypoint": openAIReferralEntrypoint}).Get(c.baseURL + "/eligibility")
+	resp, err := r.SetQueryParams(map[string]string{"program_id": call.ProgramID, "entrypoint": openAIReferralEntrypoint}).Get(referralBaseURL(c, call) + "/eligibility")
 	if err != nil {
 		return nil, infraerrors.New(http.StatusBadGateway, "OPENAI_REFERRAL_QUERY_FAILED", "failed to query invitation eligibility")
 	}
@@ -59,7 +60,7 @@ func (c *openAIReferralClient) SendInvite(ctx context.Context, call service.Open
 	}
 	resp, err := r.SetBody(map[string]any{
 		"program_id": call.ProgramID, "entrypoint": openAIReferralEntrypoint, "emails": []string{email},
-	}).Post(c.baseURL)
+	}).Post(referralBaseURL(c, call))
 	if err != nil {
 		return referralSendUnknown()
 	}
@@ -73,6 +74,13 @@ func (c *openAIReferralClient) SendInvite(ctx context.Context, call service.Open
 		return referralSendUnknown()
 	}
 	return nil
+}
+
+func referralBaseURL(c *openAIReferralClient, call service.OpenAIReferralCall) string {
+	if base := strings.TrimRight(strings.TrimSpace(call.BaseURL), "/"); base != "" {
+		return base
+	}
+	return c.baseURL
 }
 
 func referralSendUnknown() error {

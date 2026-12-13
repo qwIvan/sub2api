@@ -69,6 +69,7 @@ type TokenRefreshService struct {
 	// OpenAI privacy: 刷新成功后检查并设置 training opt-out
 	privacyClientFactory PrivacyClientFactory
 	proxyRepo            ProxyRepository
+	xyHelperEndpoint     string
 
 	stopCh        chan struct{}
 	stopOnce      sync.Once
@@ -168,6 +169,13 @@ func (s *TokenRefreshService) setCandidateAfterID(afterID int64) {
 func (s *TokenRefreshService) SetPrivacyDeps(factory PrivacyClientFactory, proxyRepo ProxyRepository) {
 	s.privacyClientFactory = factory
 	s.proxyRepo = proxyRepo
+}
+
+func (s *TokenRefreshService) SetXYHelperEndpoint(endpoint string) {
+	if s == nil {
+		return
+	}
+	s.xyHelperEndpoint = endpoint
 }
 
 // SetRefreshAPI 注入统一的 OAuth 刷新 API
@@ -1474,7 +1482,8 @@ func (s *TokenRefreshService) ensureOpenAIPrivacy(ctx context.Context, account *
 		}
 	}
 
-	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL)
+	settingsURL := openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/settings/account_user_setting", openAISettingsURL)
+	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL, settingsURL)
 	if mode == "" {
 		return
 	}

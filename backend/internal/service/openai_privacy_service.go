@@ -37,7 +37,7 @@ func shouldSkipOpenAIPrivacyEnsure(extra map[string]any) bool {
 
 // disableOpenAITraining calls ChatGPT settings API to turn off "Improve the model for everyone".
 // Returns privacy_mode value: "training_off" on success, "cf_blocked" / "failed" on failure.
-func disableOpenAITraining(ctx context.Context, clientFactory PrivacyClientFactory, accessToken, proxyURL string) string {
+func disableOpenAITraining(ctx context.Context, clientFactory PrivacyClientFactory, accessToken, proxyURL string, endpointURL ...string) string {
 	if accessToken == "" || clientFactory == nil {
 		return ""
 	}
@@ -51,6 +51,11 @@ func disableOpenAITraining(ctx context.Context, clientFactory PrivacyClientFacto
 		return PrivacyModeFailed
 	}
 
+	targetURL := openAISettingsURL
+	if len(endpointURL) > 0 && strings.TrimSpace(endpointURL[0]) != "" {
+		targetURL = endpointURL[0]
+	}
+
 	resp, err := client.R().
 		SetContext(ctx).
 		SetHeader("Authorization", "Bearer "+accessToken).
@@ -62,7 +67,7 @@ func disableOpenAITraining(ctx context.Context, clientFactory PrivacyClientFacto
 		SetHeader("sec-fetch-dest", "empty").
 		SetQueryParam("feature", "training_allowed").
 		SetQueryParam("value", "false").
-		Patch(openAISettingsURL)
+		Patch(targetURL)
 
 	if err != nil {
 		slog.Warn("openai_privacy_request_error", "error", err.Error())
@@ -115,7 +120,7 @@ var (
 // Used as fallback when id_token doesn't contain these fields (e.g., Mobile RT).
 // orgID is used to match the correct account when multiple accounts exist (e.g., personal + team).
 // Returns nil on any failure (best-effort, non-blocking).
-func fetchChatGPTAccountInfo(ctx context.Context, clientFactory PrivacyClientFactory, accessToken, proxyURL, orgID string) *ChatGPTAccountInfo {
+func fetchChatGPTAccountInfo(ctx context.Context, clientFactory PrivacyClientFactory, accessToken, proxyURL, orgID string, endpointURL ...string) *ChatGPTAccountInfo {
 	if accessToken == "" || clientFactory == nil {
 		return nil
 	}
@@ -129,6 +134,11 @@ func fetchChatGPTAccountInfo(ctx context.Context, clientFactory PrivacyClientFac
 		return nil
 	}
 
+	targetURL := chatGPTAccountsCheckURL
+	if len(endpointURL) > 0 && strings.TrimSpace(endpointURL[0]) != "" {
+		targetURL = endpointURL[0]
+	}
+
 	var result map[string]any
 	resp, err := client.R().
 		SetContext(ctx).
@@ -137,7 +147,7 @@ func fetchChatGPTAccountInfo(ctx context.Context, clientFactory PrivacyClientFac
 		SetHeader("Referer", "https://chatgpt.com/").
 		SetHeader("Accept", "application/json").
 		SetSuccessResult(&result).
-		Get(chatGPTAccountsCheckURL)
+		Get(targetURL)
 
 	if err != nil {
 		slog.Warn("chatgpt_account_check_request_error", "error", err.Error())
@@ -225,7 +235,7 @@ func fetchChatGPTAccountInfo(ctx context.Context, clientFactory PrivacyClientFac
 // fetchChatGPTSubscriptionExpiresAt reads the lightweight subscription endpoint used by
 // ChatGPT/Codex clients. Some Plus accounts no longer expose entitlement.expires_at in
 // accounts/check, but this endpoint still returns active_until.
-func fetchChatGPTSubscriptionExpiresAt(ctx context.Context, clientFactory PrivacyClientFactory, accessToken, proxyURL, accountID string) string {
+func fetchChatGPTSubscriptionExpiresAt(ctx context.Context, clientFactory PrivacyClientFactory, accessToken, proxyURL, accountID string, endpointURL ...string) string {
 	accountID = strings.TrimSpace(accountID)
 	if accessToken == "" || accountID == "" || clientFactory == nil {
 		return ""
@@ -238,6 +248,11 @@ func fetchChatGPTSubscriptionExpiresAt(ctx context.Context, clientFactory Privac
 	if err != nil {
 		slog.Debug("chatgpt_subscription_client_error", "error", err.Error())
 		return ""
+	}
+
+	targetURL := chatGPTSubscriptionsURL
+	if len(endpointURL) > 0 && strings.TrimSpace(endpointURL[0]) != "" {
+		targetURL = endpointURL[0]
 	}
 
 	var result struct {
@@ -254,7 +269,7 @@ func fetchChatGPTSubscriptionExpiresAt(ctx context.Context, clientFactory Privac
 		SetHeader("Accept", "application/json").
 		SetSuccessResult(&result).
 		SetQueryParam("account_id", accountID).
-		Get(chatGPTSubscriptionsURL)
+		Get(targetURL)
 	if err != nil {
 		slog.Warn("chatgpt_subscription_request_error", "error", err.Error())
 		return ""

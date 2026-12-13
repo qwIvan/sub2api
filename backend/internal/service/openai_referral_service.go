@@ -118,7 +118,12 @@ func (s *OpenAIQuotaService) referralCall(ctx context.Context, id int64, program
 	if err != nil {
 		return OpenAIReferralCall{}, infraerrors.New(http.StatusBadGateway, "OPENAI_REFERRAL_AUTH_ERROR", "failed to authenticate referral request")
 	}
-	return OpenAIReferralCall{ProxyURL: proxy, Headers: headers, ProgramID: program}, nil
+	return OpenAIReferralCall{
+		ProxyURL:  proxy,
+		Headers:   headers,
+		ProgramID: program,
+		BaseURL:   openAIOAuthUpstreamURLFromBase(s.xyHelperEndpoint, "/backend-api/referrals/invite", "https://chatgpt.com/backend-api/referrals/invite"),
+	}, nil
 }
 
 func (s *OpenAIQuotaService) QueryReferralEligibility(ctx context.Context, id int64) (*OpenAIReferralEligibility, error) {

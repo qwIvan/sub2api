@@ -1875,7 +1875,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 		responsesBody, targetURL, err = buildOpenAIImagesOAuthPayloadForContext(ctx, parsed, upstreamModel)
 	} else {
 		responsesBody, err = buildOpenAIImagesResponsesRequest(parsed, upstreamModel)
-		targetURL = chatgptCodexURL
+		targetURL = openAIOAuthUpstreamURL(s.cfg, "/backend-api/codex/responses", chatgptCodexURL)
 	}
 	if err != nil {
 		return nil, err
@@ -1886,10 +1886,11 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 		return nil, err
 	}
 	// 复用 Codex 认证、影子账号及指纹头；仅切换已构造请求的端点和响应协议。
-	upstreamReq.URL, err = url.Parse(targetURL)
+	upstreamReq.URL, err = url.Parse(openAIOAuthImagesURL(s.cfg, direct, targetURL))
 	if err != nil {
 		return nil, err
 	}
+	setOpenAIUpstreamHost(upstreamReq)
 	upstreamReq.Header.Set("Content-Type", "application/json")
 	upstreamReq.Header.Set("Accept", "text/event-stream")
 	if direct {
