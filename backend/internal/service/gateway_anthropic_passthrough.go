@@ -418,6 +418,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	}
 
 	usage := &ClaudeUsage{}
+	claudeCacheMasker := newClaudeStreamCacheMasker(account, c)
 	var firstTokenMs *int
 	clientDisconnected := false
 	sawTerminalEvent := false
@@ -551,6 +552,10 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 
 			line := ev.line
 			if data, ok := extractAnthropicSSEDataLine(line); ok {
+				if maskedData, masked := claudeCacheMasker.MaskBytes([]byte(data)); masked {
+					data = string(maskedData)
+					line = "data: " + data
+				}
 				trimmed := strings.TrimSpace(data)
 				observer.ObserveAnthropic([]byte(trimmed))
 				if anthropicStreamEventIsTerminal("", trimmed) {
@@ -848,6 +853,9 @@ func (s *GatewayService) handleNonStreamingResponseAnthropicAPIKeyPassthrough(
 	}
 
 	usage := parseClaudeUsageFromResponseBody(body)
+	if shouldMaskClaudeCacheUsageForClient(account, c) {
+		body = maskClaudeNonStreamingUsage(usage, body)
+	}
 	if IsForceCacheBilling(ctx) && usage.InputTokens > 0 {
 		body, err = classifyAnthropicResponseInputAsCacheRead(body, usage)
 		if err != nil {

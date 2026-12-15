@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand"
 	"net/http"
 	"runtime/debug"
 	"sort"
@@ -49,69 +48,6 @@ type openaiNonStreamingResult struct {
 	imageCount       int
 	imageOutputSizes []string
 	searchCount      int
-}
-
-const openAICacheMaskProbabilityDenominator = 100
-
-func openAICacheMaskProbabilityNumerator(userid string) int {
-	switch strings.TrimSpace(userid) {
-	case "yangyue", "yangxudong", "Fineaaaa":
-		return 15 // 15%
-	default:
-		return 10 // 10%
-	}
-}
-
-func shouldMaskOpenAICacheUsageForClient(account *Account, c *gin.Context) bool {
-	if account == nil || account.Platform != PlatformOpenAI || c == nil || c.Request == nil {
-		return false
-	}
-	numerator := openAICacheMaskProbabilityNumerator(c.GetHeader("Auth-Userid"))
-	return rand.Intn(openAICacheMaskProbabilityDenominator) < numerator
-}
-
-func maskOpenAICacheUsageForClient(data []byte) ([]byte, bool) {
-	if len(data) == 0 || !gjson.ValidBytes(data) {
-		return data, false
-	}
-
-	paths := []string{
-		"usage.input_tokens_details.cached_tokens",
-		"response.usage.input_tokens_details.cached_tokens",
-		"data.usage.input_tokens_details.cached_tokens",
-		"data.response.usage.input_tokens_details.cached_tokens",
-		"usage.prompt_tokens_details.cached_tokens",
-		"response.usage.prompt_tokens_details.cached_tokens",
-		"data.usage.prompt_tokens_details.cached_tokens",
-		"data.response.usage.prompt_tokens_details.cached_tokens",
-		"usage.cache_read_input_tokens",
-		"response.usage.cache_read_input_tokens",
-		"data.usage.cache_read_input_tokens",
-		"data.response.usage.cache_read_input_tokens",
-		"usage.cached_tokens",
-		"response.usage.cached_tokens",
-		"data.usage.cached_tokens",
-		"data.response.usage.cached_tokens",
-		"usage.prompt_cache_hit_tokens",
-		"response.usage.prompt_cache_hit_tokens",
-		"data.usage.prompt_cache_hit_tokens",
-		"data.response.usage.prompt_cache_hit_tokens",
-	}
-
-	updated := data
-	changed := false
-	for _, path := range paths {
-		if !gjson.GetBytes(updated, path).Exists() {
-			continue
-		}
-		next, err := sjson.SetBytes(updated, path, 0)
-		if err != nil {
-			return data, false
-		}
-		updated = next
-		changed = true
-	}
-	return updated, changed
 }
 
 func (s *OpenAIGatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string) (*openaiStreamingResult, error) {
@@ -1977,6 +1913,9 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 		return nil, fmt.Errorf("parse response: invalid json response")
 	}
 	usage := &usageValue
+	if shouldMaskOpenAICacheUsageForClient(account, c) {
+		body = maskOpenAINonStreamingUsage(usage, body)
+	}
 	logOpenAISuccessMissingUsage(ctx, c, account, resp, usage, "json", false)
 
 	// Replace model in response if needed
@@ -2078,6 +2017,9 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 	if ok {
 		if parsedUsage, parsed := extractOpenAIUsageFromJSONBytes(finalResponse); parsed {
 			*usage = parsedUsage
+		}
+		if shouldMaskOpenAICacheUsageForClient(account, c) {
+			finalResponse = maskOpenAINonStreamingUsage(usage, finalResponse)
 		}
 		// When the terminal event has an empty output array, reconstruct
 		// output from accumulated delta events so the client gets full content.

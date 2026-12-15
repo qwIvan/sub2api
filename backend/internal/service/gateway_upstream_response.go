@@ -787,6 +787,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 	}
 
 	usage := &ClaudeUsage{}
+	claudeCacheMasker := newClaudeStreamCacheMasker(account, c)
 	var firstTokenMs *int
 	scanner := bufio.NewScanner(resp.Body)
 	// 设置更大的buffer以处理长行
@@ -1039,6 +1040,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				eventChanged = reconcileCachedTokens(u) || eventChanged
 			}
 		}
+		eventChanged = claudeCacheMasker.MaskSSEEvent(event, eventType) || eventChanged
 
 		// Cache TTL Override: 重写 SSE 事件中的 cache_creation 分类。
 		// 账号级设置优先；全局 1h 请求注入开启时，默认把 usage 计费归回 5m。
@@ -1637,6 +1639,9 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 
 	// Cache TTL Override: 重写 non-streaming 响应中的 cache_creation 分类。
 	// 账号级设置优先；全局 1h 请求注入开启时，默认把 usage 计费归回 5m。
+	if shouldMaskClaudeCacheUsageForClient(account, c) {
+		body = maskClaudeNonStreamingUsage(&response.Usage, body)
+	}
 	if overrideTarget, ok := s.resolveCacheTTLUsageOverrideTarget(ctx, account); ok {
 		if changed := applyCacheTTLOverride(&response.Usage, overrideTarget); changed && gjson.GetBytes(body, "usage.cache_creation").IsObject() {
 			// 同步更新 body JSON 中的嵌套 cache_creation 对象

@@ -2258,6 +2258,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	failedMessage := ""
 	clientOutputStarted := false
 	codexFailureTerminal := account != nil && account.Platform == PlatformOpenAI
+	maskCacheUsageForClient := shouldMaskOpenAICacheUsageForClient(account, c)
 	failureDelivered := false
 	suppressCurrentEvent := false
 	responseFailedPending := false
@@ -2422,6 +2423,13 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 					dataBytes = restoredData
 					trimmedData = strings.TrimSpace(string(restoredData))
 					line = "data: " + string(restoredData)
+				}
+			}
+			if maskCacheUsageForClient && trimmedData != "[DONE]" {
+				if maskedData, masked := maskOpenAICacheUsageForClient(dataBytes); masked {
+					dataBytes = maskedData
+					trimmedData = strings.TrimSpace(string(maskedData))
+					line = "data: " + string(maskedData)
 				}
 			}
 			eventType := effectiveOpenAISSEEventType(dataBytes, rawEventType)
@@ -2726,6 +2734,9 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 		// 兜底：尝试从 SSE 文本中解析 usage
 		usage = s.parseSSEUsageFromBody(string(body))
 	}
+	if shouldMaskOpenAICacheUsageForClient(account, c) {
+		body = maskOpenAINonStreamingUsage(usage, body)
+	}
 	logOpenAISuccessMissingUsage(ctx, c, account, resp, usage, "json", false)
 
 	writeOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
@@ -2796,6 +2807,9 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c
 	if ok {
 		if parsedUsage, parsed := extractOpenAIUsageFromJSONBytes(finalResponse); parsed {
 			*usage = parsedUsage
+		}
+		if shouldMaskOpenAICacheUsageForClient(account, c) {
+			finalResponse = maskOpenAINonStreamingUsage(usage, finalResponse)
 		}
 		// When the terminal event has an empty output array, reconstruct
 		// output from accumulated delta events so the client gets full content.
