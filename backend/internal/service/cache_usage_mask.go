@@ -3,6 +3,8 @@ package service
 import (
 	"bytes"
 	"math/rand"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -36,9 +38,33 @@ var cacheMaskPlatformUserDeltaPercent = map[string]map[string]float64{
 	},
 }
 
+var cacheMaskNotesPattern = regexp.MustCompile(`(?i)(?:^|[\s,;|\[（(])cache_mask\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)\s*%?`)
+
+func parseCacheMaskPercentFromNotes(notes *string) (float64, bool) {
+	if notes == nil {
+		return 0, false
+	}
+	raw := strings.TrimSpace(*notes)
+	if raw == "" {
+		return 0, false
+	}
+	matches := cacheMaskNotesPattern.FindStringSubmatch(raw)
+	if len(matches) < 2 {
+		return 0, false
+	}
+	pct, err := strconv.ParseFloat(matches[1], 64)
+	if err != nil {
+		return 0, false
+	}
+	return pct, true
+}
+
 func cacheMaskBasePercent(account *Account) float64 {
 	if account == nil {
 		return 0
+	}
+	if pct, ok := parseCacheMaskPercentFromNotes(account.Notes); ok {
+		return pct
 	}
 	if pct, ok := cacheMaskAccountIDBasePercent[account.ID]; ok {
 		return pct

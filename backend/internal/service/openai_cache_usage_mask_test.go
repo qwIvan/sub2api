@@ -71,6 +71,24 @@ func TestCacheMaskEffectivePercent(t *testing.T) {
 	require.InDelta(t, 15, cacheMaskEffectivePercent(accA, "vip"), 1e-9)
 	require.InDelta(t, 0, cacheMaskEffectivePercent(accB, "vip"), 1e-9)
 	require.InDelta(t, 100, cacheMaskEffectivePercent(accIDOverride, "yangyue"), 1e-9)
+
+	// 账号备注 Notes 中的 cache_mask 优先级最高
+	note5 := "日本主力号 cache_mask=5 别删"
+	noteZero := "cache_mask: 0%"
+	noteDecimal := "[CACHE_MASK=2.5]"
+	noteUnrelated := "普通备注 my_cache_mask=50"
+
+	accNote5 := &Account{ID: 99, Name: "account-a", Notes: &note5, Platform: PlatformOpenAI}
+	accNoteZero := &Account{ID: 99, Name: "account-a", Notes: &noteZero, Platform: PlatformOpenAI}
+	accNoteDecimal := &Account{ID: 10, Name: "account-a", Notes: &noteDecimal, Platform: PlatformAnthropic}
+	accNoteUnrelated := &Account{ID: 10, Name: "account-a", Notes: &noteUnrelated, Platform: PlatformAnthropic}
+
+	require.InDelta(t, 10, cacheMaskEffectivePercent(accNote5, "yangyue"), 1e-9) // 5 + 5 = 10
+	require.InDelta(t, 5, cacheMaskEffectivePercent(accNote5, "admin"), 1e-9)
+	require.InDelta(t, 0, cacheMaskEffectivePercent(accNoteZero, "admin"), 1e-9)
+	require.InDelta(t, 5, cacheMaskEffectivePercent(accNoteZero, "yangyue"), 1e-9) // 0 + 5 = 5
+	require.InDelta(t, 2.5, cacheMaskEffectivePercent(accNoteDecimal, "admin"), 1e-9)
+	require.InDelta(t, 20, cacheMaskEffectivePercent(accNoteUnrelated, "admin"), 1e-9) // 未匹配，回退到 Name 覆盖
 }
 
 func TestShouldMaskCacheUsageForClientPlatformIsolation(t *testing.T) {

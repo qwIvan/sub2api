@@ -1534,6 +1534,7 @@ func buildSchedulerMetadataAccount(account service.Account) service.Account {
 	metadata := service.Account{
 		ID:                      account.ID,
 		Name:                    account.Name,
+		Notes:                   account.Notes,
 		Platform:                account.Platform,
 		Type:                    account.Type,
 		Concurrency:             account.Concurrency,
