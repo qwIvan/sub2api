@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -283,6 +284,30 @@ func (a *Account) IsOverloaded() bool {
 
 func (a *Account) IsOAuth() bool {
 	return a.Type == AccountTypeOAuth || a.Type == AccountTypeSetupToken
+}
+
+var mimicClaudeCodeNotesPattern = regexp.MustCompile(`(?i)(?:^|[\s,;|\[（(])mimic_claude_code\s*[:=]\s*(1|true|yes|on)(?:$|[\s,;|\])）])`)
+
+// IsMimicClaudeCodeNotesEnabled 检查 API Key 账号备注中是否显式配置了 mimic_claude_code=1。
+// 仅对 api_key 账号生效，支持在备注中与其他说明文本混排（如 "中转 mimic_claude_code=1"）。
+func (a *Account) IsMimicClaudeCodeNotesEnabled() bool {
+	if a == nil || a.Type != AccountTypeAPIKey || a.Notes == nil {
+		return false
+	}
+	raw := strings.TrimSpace(*a.Notes)
+	if raw == "" {
+		return false
+	}
+	return mimicClaudeCodeNotesPattern.MatchString(raw)
+}
+
+// ShouldMimicClaudeCode 判断该账号对非 Claude Code 客户端是否启用 Claude Code 伪装链路。
+// OAuth/SetupToken 账号默认启用；API Key 账号需在备注中配置 mimic_claude_code=1 启用。
+func (a *Account) ShouldMimicClaudeCode() bool {
+	if a == nil {
+		return false
+	}
+	return a.IsOAuth() || a.IsMimicClaudeCodeNotesEnabled()
 }
 
 // IsPrivacySet 检查账号的 privacy 是否已成功设置。
